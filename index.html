@@ -1,38 +1,339 @@
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlotaCars — Control de Flota</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel);
+      padding: 14px 18px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .title-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 1.25rem; }
+    .badge {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: #334155;
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.2); color: #86efac; border: 1px solid #22c55e; }
+    .badge.local { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid #f59e0b; }
+    .badge.err { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid #ef4444; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, select, input {
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 12px;
+      font-size: 0.92rem;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: #0284c7; border-color: #38bdf8; }
+    button.success { background: #15803d; border-color: #22c55e; }
+    button.danger { background: #991b1b; border-color: #ef4444; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th { color: var(--muted); font-size: 0.82rem; text-transform: uppercase; }
+    .status-pill {
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .Activo { background: rgba(34,197,94,.2); color: #86efac; }
+    .Mantenimiento { background: rgba(245,158,11,.2); color: #fcd34d; }
+    .Inactivo { background: rgba(239,68,68,.2); color: #fca5a5; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .table-wrap { overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title-group">
+        <h1>FlotaCars</h1>
+        <span id="cloudBadge" class="badge local">Modo Local</span>
+        <span id="syncInfo" class="muted">Listo</span>
+      </div>
+      <div class="actions">
+        <button id="btnExport" class="success" type="button">Exportar Excel (Diario / Semanal)</button>
+        <button id="btnSyncNow" class="primary" type="button">Guardar en Nube</button>
+      </div>
+    </header>
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyB3eQdG4voC2fvKqFFLEBRJ_3jdMjXUj9U",
-    authDomain: "flotacars-c9dbf.firebaseapp.com",
-    projectId: "flotacars-c9dbf",
-    storageBucket: "flotacars-c9dbf.firebasestorage.app",
-    messagingSenderId: "622218011932",
-    appId: "1:622218011932:web:bf774d3ea2b08946ea46d9"
-  };
+    <section class="card">
+      <form id="carForm" class="form-grid">
+        <input id="fecha" type="date" required />
+        <input id="placa" type="text" placeholder="Placa (ej. ABC-123)" required />
+        <input id="conductor" type="text" placeholder="Conductor" required />
+        <select id="estado">
+          <option value="Activo">Activo</option>
+          <option value="Mantenimiento">Mantenimiento</option>
+          <option value="Inactivo">Inactivo</option>
+        </select>
+        <input id="ingreso" type="number" step="0.01" placeholder="Ingreso ($)" required />
+        <button class="primary" type="submit">Agregar / Guardar</button>
+      </form>
+    </section>
 
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  window.flotacarsCloud = { db, doc, setDoc, onSnapshot };
-</script>
-```[cite: 9, 10]
+    <section class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Placa</th>
+              <th>Conductor</th>
+              <th>Estado</th>
+              <th>Ingreso</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 
-Si tu archivo ya tiene `<script type="module">` y solo quieres reemplazar el objeto, usa únicamente esto:
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-```js
-const firebaseConfig = {
-  apiKey: "AIzaSyB3eQdG4voC2fvKqFFLEBRJ_3jdMjXUj9U",
-  authDomain: "flotacars-c9dbf.firebaseapp.com",
-  projectId: "flotacars-c9dbf",
-  storageBucket: "flotacars-c9dbf.firebasestorage.app",
-  messagingSenderId: "622218011932",
-  appId: "1:622218011932:web:bf774d3ea2b08946ea46d9"
-};
-```[cite: 9, 10]
+    const firebaseConfig = {
+      apiKey: "AIzaSyB3eQdG4voC2fvKqFFLEBRJ_3jdMjXUj9U",
+      authDomain: "flotacars-c9dbf.firebaseapp.com",
+      projectId: "flotacars-c9dbf",
+      storageBucket: "flotacars-c9dbf.firebasestorage.app",
+      messagingSenderId: "622218011932",
+      appId: "1:622218011932:web:bf774d3ea2b08946ea46d9"
+    };
 
-Para aplicarlo en GitHub:
-* Abre `index.html` en tu repositorio y entra en modo edición.
-* Borra todo el texto pegado por error que se veía en la pantalla del celular.
-* Pega el bloque de arriba, guarda los cambios y recarga en PC (`Ctrl + F5`) y en el celular[cite: 10].
+    const STORAGE_KEY = "flotacars_estado_v1";
+    const badgeEl = document.getElementById("cloudBadge");
+    const syncInfoEl = document.getElementById("syncInfo");
+    const rowsEl = document.getElementById("rows");
+    const formEl = document.getElementById("carForm");
+    const fechaEl = document.getElementById("fecha");
 
-Si al guardar sigue saliendo pantalla en blanco o error de consola, pásame las primeras 20 líneas de tu `index.html` y te digo qué borrar exactamente.
+    fechaEl.value = new Date().toISOString().slice(0, 10);
+
+    let state = loadLocal();
+    let cloudDocRef = null;
+    let suppressSnapshot = false;
+
+    function loadLocal() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+      return { registros: [], updatedAt: Date.now() };
+    }
+
+    function saveLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function setBadge(mode, text) {
+      badgeEl.className = "badge " + mode;
+      badgeEl.textContent = text;
+    }
+
+    async function pushStateToCloud() {
+      saveLocal();
+      if (!cloudDocRef) return;
+      try {
+        suppressSnapshot = true;
+        state.updatedAt = Date.now();
+        await setDoc(cloudDocRef, state, { merge: true });
+        setBadge("ok", "Nube Activa");
+        syncInfoEl.textContent = "Sincronizado " + new Date().toLocaleTimeString();
+      } catch (err) {
+        setBadge("err", "Error Nube");
+        syncInfoEl.textContent = err.message || "Error al guardar";
+      } finally {
+        setTimeout(() => { suppressSnapshot = false; }, 400);
+      }
+    }
+
+    function render() {
+      rowsEl.innerHTML = "";
+      if (!state.registros.length) {
+        rowsEl.innerHTML = `<tr><td colspan="6" class="muted">Sin registros todavía.</td></tr>`;
+        return;
+      }
+      state.registros.forEach((r, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${r.fecha}</td>
+          <td><strong>${r.placa}</strong></td>
+          <td>${r.conductor}</td>
+          <td><span class="status-pill ${r.estado}">${r.estado}</span></td>
+          <td>$${Number(r.ingreso || 0).toLocaleString("es-CO")}</td>
+          <td><button type="button" class="danger" data-del="${idx}">Eliminar</button></td>
+        `;
+        rowsEl.appendChild(tr);
+      });
+    }
+
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const item = {
+        fecha: fechaEl.value,
+        placa: document.getElementById("placa").value.trim().toUpperCase(),
+        conductor: document.getElementById("conductor").value.trim(),
+        estado: document.getElementById("estado").value,
+        ingreso: Number(document.getElementById("ingreso").value || 0)
+      };
+      state.registros.unshift(item);
+      render();
+      formEl.reset();
+      fechaEl.value = new Date().toISOString().slice(0, 10);
+      await pushStateToCloud();
+    });
+
+    rowsEl.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-del]");
+      if (!btn) return;
+      const idx = Number(btn.dataset.del);
+      state.registros.splice(idx, 1);
+      render();
+      await pushStateToCloud();
+    });
+
+    document.getElementById("btnSyncNow").addEventListener("click", pushStateToCloud);
+
+    function getWeekRange(dateStr) {
+      const d = new Date(dateStr + "T12:00:00");
+      const day = d.getDay();
+      const diffToMonday = day === 0 ? -6 : 1 - day;
+      const monday = new Date(d);
+      monday.setDate(d.getDate() + diffToMonday);
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      const fmt = (x) => x.toISOString().slice(0, 10);
+      return `${fmt(monday)} a ${fmt(sunday)}`;
+    }
+
+    document.getElementById("btnExport").addEventListener("click", () => {
+      const wb = XLSX.utils.book_new();
+
+      const diarioRows = state.registros.map((r) => ({
+        Fecha: r.fecha,
+        Placa: r.placa,
+        Conductor: r.conductor,
+        Estado: r.estado,
+        Ingreso: Number(r.ingreso || 0)
+      }));
+      const totalDiario = diarioRows.reduce((acc, r) => acc + r.Ingreso, 0);
+      diarioRows.push({ Fecha: "TOTAL", Placa: "", Conductor: "", Estado: "", Ingreso: totalDiario });
+      const wsDiario = XLSX.utils.json_to_sheet(diarioRows);
+      XLSX.utils.book_append_sheet(wb, wsDiario, "Diario");
+
+      const mapSem = new Map();
+      for (const r of state.registros) {
+        const rango = getWeekRange(r.fecha || new Date().toISOString().slice(0, 10));
+        if (!mapSem.has(rango)) mapSem.set(rango, { Semana: rango, Registros: 0, Ingreso: 0 });
+        const entry = mapSem.get(rango);
+        entry.Registros += 1;
+        entry.Ingreso += Number(r.ingreso || 0);
+      }
+      const semanalRows = Array.from(mapSem.values());
+      const totalSem = semanalRows.reduce((acc, r) => acc + r.Ingreso, 0);
+      semanalRows.push({ Semana: "TOTAL", Registros: state.registros.length, Ingreso: totalSem });
+      const wsSemanal = XLSX.utils.json_to_sheet(semanalRows);
+      XLSX.utils.book_append_sheet(wb, wsSemanal, "Semanal");
+
+      XLSX.writeFile(wb, "FlotaCars_Reporte.xlsx");
+    });
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app);
+      cloudDocRef = doc(db, "flotacars", "estado_principal");
+      setBadge("ok", "Nube Activa");
+
+      onSnapshot(
+        cloudDocRef,
+        (snap) => {
+          if (suppressSnapshot) return;
+          if (snap.exists()) {
+            const remote = snap.data();
+            if (Array.isArray(remote.registros)) {
+              state = remote;
+              saveLocal();
+              render();
+              syncInfoEl.textContent = "En vivo " + new Date().toLocaleTimeString();
+            }
+          } else {
+            pushStateToCloud();
+          }
+        },
+        (err) => {
+          setBadge("err", "Error Nube");
+          syncInfoEl.textContent = err.message || "Sin permiso en Firestore";
+        }
+      );
+    } catch (err) {
+      setBadge("local", "Modo Local");
+      syncInfoEl.textContent = err.message || "Firebase no inicializado";
+    }
+
+    render();
+  </script>
+</body>
+</html>
