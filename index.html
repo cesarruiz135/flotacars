@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlotaCars - Control de Flota y Liquidación Diaria</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS con soporte de estilos (xlsx-js-style) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <!-- Canvas Confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Firebase SDK (compat) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <style>
+    @keyframes pulseRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); border-color: rgba(239, 68, 68, 0.9); }
+      50% { box-shadow: 0 0 20px 4px rgba(239, 68, 68, 0.4); border-color: rgba(248, 113, 113, 1); }
+    }
+    .alert-red-pulse {
+      animation: pulseRed 1.8s infinite;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-cyan-500 selection:text-slate-950">
+
+  <!-- HEADER -->
+  <header class="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+          <i data-lucide="car-front" class="w-6 h-6 text-slate-950"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-2xl font-extrabold tracking-tight bg-gradient-to-r from-cyan-300 via-sky-300 to-blue-400 bg-clip-text text-transparent">
+              FlotaCars
+            </h1>
+            <span id="cloudStatus" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+              Modo Local
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 flex items-center gap-2 mt-0.5">
+            <span>Liquidación Diaria • Regla 9:00 PM</span>
+            <span class="text-slate-600">|</span>
+            <span id="liveClock" class="font-mono text-cyan-300 font-semibold">--:--:--</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- ACCIONES -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="toggleSound()" id="soundBtn" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="volume-2" class="w-4 h-4 text-cyan-400"></i>
+          <span>Sonido ON</span>
+        </button>
+
+        <button onclick="toggleSimulate9PM()" id="simBtn" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-rose-950/60 border border-rose-500/40 text-rose-300 text-xs font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="alarm-clock" class="w-4 h-4"></i>
+          <span>Simular 9:00 PM</span>
+        </button>
+
+        <button onclick="exportExcelWorkbook()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-emerald-900/30 transition">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span>Exportar Excel</span>
+        </button>
+
+        <button onclick="openResetModal()" class="px-3 py-2 rounded-lg bg-amber-600/90 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          <span>Reiniciar Día</span>
+        </button>
+
+        <button onclick="openVehicleModal()" class="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-cyan-500/20 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Nuevo Carro</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- BANNER DE ALERTAS -->
+    <div id="alertsBanner" class="hidden rounded-xl border border-rose-500/60 bg-rose-950/50 p-4 flex items-start gap-3 alert-red-pulse">
+      <i data-lucide="triangle-alert" class="w-5 h-5 text-rose-400 shrink-0 mt-0.5"></i>
+      <div class="flex-1 text-sm">
+        <p class="font-bold text-rose-300">Alertas Activas de Flota</p>
+        <p id="alertsText" class="text-rose-100/90 text-xs mt-1"></p>
+      </div>
+    </div>
+
+    <!-- KPI RESUMEN -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="glass-card rounded-2xl p-4 border border-slate-800">
+        <p class="text-xs text-slate-400">Recaudo Neto del Día</p>
+        <p id="kpiNeto" class="text-2xl font-extrabold text-cyan-300 mt-1">$0</p>
+        <p id="kpiGastos" class="text-[11px] text-slate-400 mt-1">Gastos: $0</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4 border border-slate-800">
+        <p class="text-xs text-slate-400">Liquidados Hoy</p>
+        <p id="kpiLiquidados" class="text-2xl font-extrabold text-emerald-400 mt-1">0 / 0</p>
+        <p id="kpiPendientes" class="text-[11px] text-slate-400 mt-1">0 pendientes</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4 border border-slate-800">
+        <p class="text-xs text-slate-400">En Mora (+9:00 PM)</p>
+        <p id="kpiMora" class="text-2xl font-extrabold text-rose-400 mt-1">0</p>
+        <p class="text-[11px] text-slate-400 mt-1">Sin liquidar a tiempo</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4 border border-slate-800">
+        <p class="text-xs text-slate-400">Alertas SOAT / RTM</p>
+        <p id="kpiDocs" class="text-2xl font-extrabold text-amber-400 mt-1">0</p>
+        <p class="text-[11px] text-slate-400 mt-1">Vencen en ≤ 5 días</p>
+      </div>
+    </section>
+
+    <!-- FILTROS Y BUSCADOR -->
+    <section class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+      <div class="relative flex-1 max-w-md">
+        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+        <input id="searchInput" oninput="render()" type="text" placeholder="Buscar por placa, conductor, celular o SOAT..."
+          class="w-full pl-9 pr-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-cyan-500 outline-none text-sm" />
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="setFilter('all')" data-filter="all" class="filter-btn px-3 py-2 rounded-lg text-xs font-semibold bg-cyan-500 text-slate-950">Todos</button>
+        <button onclick="setFilter('liquidado')" data-filter="liquidado" class="filter-btn px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900 border border-slate-800 text-slate-300">Liquidados</button>
+        <button onclick="setFilter('pendiente')" data-filter="pendiente" class="filter-btn px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900 border border-slate-800 text-slate-300">Pendientes</button>
+        <button onclick="setFilter('alerta')" data-filter="alerta" class="filter-btn px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900 border border-slate-800 text-slate-300">Con Alerta</button>
+        <button onclick="loadDemoData()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700">Cargar Demo</button>
+      </div>
+    </section>
+
+    <!-- GRID DE VEHÍCULOS -->
+    <section id="vehiclesGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></section>
+
+    <!-- VACÍO -->
+    <div id="emptyState" class="hidden text-center py-16 border-2 border-dashed border-slate-800 rounded-2xl">
+      <i data-lucide="car" class="w-12 h-12 text-slate-600 mx-auto mb-3"></i>
+      <h3 class="text-lg font-bold text-slate-300">No hay vehículos registrados</h3>
+      <p class="text-sm text-slate-500 mt-1">Agrega tu primer carro o carga datos de demostración para probar FlotaCars.</p>
+      <div class="mt-4 flex justify-center gap-3">
+        <button onclick="openVehicleModal()" class="px-4 py-2 rounded-lg bg-cyan-500 text-slate-950 font-bold text-xs">Nuevo Carro</button>
+        <button onclick="loadDemoData()" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-200 font-semibold text-xs border border-slate-700">Cargar Demo</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- MODAL VEHÍCULO -->
+  <div id="vehicleModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="modalTitle" class="text-lg font-extrabold text-white">Nuevo Vehículo</h2>
+        <button onclick="closeVehicleModal()" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="vehicleForm" onsubmit="saveVehicle(event)" class="space-y-3.5 text-sm">
+        <input type="hidden" id="editId" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Placa *</label>
+            <input id="fPlaca" required placeholder="ABC-123" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 uppercase" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Meta Diaria (COP) *</label>
+            <input id="fMeta" type="number" required min="0" value="120000" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Conductor *</label>
+            <input id="fConductor" required placeholder="Juan Pérez" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Celular del Conductor</label>
+            <input id="fCelular" type="tel" placeholder="300 123 4567" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Número de SOAT</label>
+            <input id="fSoatNum" placeholder="SOAT-987654" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Vencimiento SOAT *</label>
+            <input id="fSoatFecha" type="date" required class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Vencimiento Técnico-Mecánica *</label>
+            <input id="fRtmFecha" type="date" required class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Horas Trabajadas Hoy</label>
+            <input id="fHoras" type="number" step="0.5" min="0" value="0" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Liquidado Hoy (COP)</label>
+            <input id="fLiquidado" type="number" min="0" value="0" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Gastos Hoy (COP)</label>
+            <input id="fGastos" type="number" min="0" value="0" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 pt-1 cursor-pointer">
+          <input id="fPagado" type="checkbox" class="w-4 h-4 accent-emerald-500" />
+          <span class="text-xs text-slate-300">Marcar como <strong>AL DÍA - LIQUIDADO</strong></span>
+        </label>
+        <div class="flex justify-end gap-2 pt-3">
+          <button type="button" onclick="closeVehicleModal()" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL REINICIAR DÍA -->
+  <div id="resetModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6">
+      <h3 class="text-lg font-extrabold text-amber-400 flex items-center gap-2">
+        <i data-lucide="rotate-ccw" class="w-5 h-5"></i> Reiniciar Jornada Diaria
+      </h3>
+      <p class="text-xs text-slate-300 mt-2">
+        Se guardará el resumen del día de hoy en el historial semanal y los valores de <strong>liquidado, gastos, horas y estado</strong> volverán a cero para iniciar una nueva jornada.
+      </p>
+      <div class="flex justify-end gap-2 mt-5">
+        <button onclick="close
