@@ -1,16 +1,3 @@
-const firebaseConfig = {
-  apiKey: "AIzaSyB3eQdG4voC2fvKqFFLEBRJ_3jdMjXUj9U",
-  authDomain: "flotacars-c9dbf.firebaseapp.com",
-  projectId: "flotacars-c9dbf",
-  storageBucket: "flotacars-c9dbf.firebasestorage.app",
-  messagingSenderId: "622218011932",
-  appId: "1:622218011932:web:bf774d3ea2b08946ea46d9"
-};
-```[cite: 13]
-
-Si tu `index.html` usa el SDK v9/v10 modular en navegador (con `import` desde `gstatic.com`), este es el bloque completo que reemplaza la inicialización de Firebase:
-
-```html
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -28,25 +15,24 @@ Si tu `index.html` usa el SDK v9/v10 modular en navegador (con `import` desde `g
   const db = getFirestore(app);
   window.flotacarsCloud = { db, doc, setDoc, onSnapshot };
 </script>
-```[cite: 13]
+```[cite: 9, 10]
 
-<Steps>
-  <Step subtitle="Paso 1" title="Abrir index.html en GitHub">
-    Entra a tu repositorio `cesarruiz135/flotacars`, haz clic en `index.html` y pulsa el ícono del **lápiz** para editar.
-    *Verification:* El texto del archivo queda editable en pantalla[cite: 1, 3].
-  </Step>
-  <Step subtitle="Paso 2" title="Pegar las claves en firebaseConfig">
-    Busca `firebaseConfig` dentro del archivo, borra las llaves viejas y pega el bloque de arriba conservando las comillas y las llaves `{ }`.
-    *Verification:* No quedan líneas rojas ni llaves faltantes en el bloque pegado.
-  </Step>
-  <Step subtitle="Paso 3" title="Guardar y probar en la web">
-    Haz clic en **Confirmar cambios**, abre tu enlace de **FlotaCars** y recarga con `Ctrl + F5`.
-    *Verification:* El indicador superior pasa a **Nube Activa** y al guardar un dato aparece `flotacars` en Firestore[cite: 2, 11].
-  </Step>
-</Steps>
+Si tu archivo ya tiene `<script type="module">` y solo quieres reemplazar el objeto, usa únicamente esto:
 
-<ElicitationsGroup message="Si al pegar esto te pasa algo:">
-  <Elicitation label="No encuentro firebaseConfig" query="En mi index.html no aparece firebaseConfig. ¿Dónde lo pego exactamente?"/>
-  <Elicitation label="Sigue en Modo Local" query="Ya confirmé el bloque en GitHub pero FlotaCars sigue en Modo Local."/>
-  <Elicitation label="Activar GitHub Pages" query="Ya quedó listo. ¿Cómo saco el enlace de GitHub Pages para abrirlo en el celular?"/>
-</ElicitationsGroup>
+```js
+const firebaseConfig = {
+  apiKey: "AIzaSyB3eQdG4voC2fvKqFFLEBRJ_3jdMjXUj9U",
+  authDomain: "flotacars-c9dbf.firebaseapp.com",
+  projectId: "flotacars-c9dbf",
+  storageBucket: "flotacars-c9dbf.firebasestorage.app",
+  messagingSenderId: "622218011932",
+  appId: "1:622218011932:web:bf774d3ea2b08946ea46d9"
+};
+```[cite: 9, 10]
+
+Para aplicarlo en GitHub:
+* Abre `index.html` en tu repositorio y entra en modo edición.
+* Borra todo el texto pegado por error que se veía en la pantalla del celular.
+* Pega el bloque de arriba, guarda los cambios y recarga en PC (`Ctrl + F5`) y en el celular[cite: 10].
+
+Si al guardar sigue saliendo pantalla en blanco o error de consola, pásame las primeras 20 líneas de tu `index.html` y te digo qué borrar exactamente.
